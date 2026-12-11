@@ -1,0 +1,27 @@
+# --- Secrets: never commit these ---
+.env
+credentials.json
+token.json
+
+# --- Local data produced by the tool ---
+data/*
+!data/.gitkeep
+*.db
+*.xlsx
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
