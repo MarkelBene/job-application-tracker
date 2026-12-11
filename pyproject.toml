@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "job-email-organizer"
+name = "job-application-tracker"
 version = "0.1.0"
 description = "Reads your job-application emails and builds a tracker spreadsheet automatically."
 readme = "README.md"
@@ -20,7 +20,7 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]
-job-tracker = "job_email_organizer.cli:main"
+job-tracker = "job_application_tracker.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

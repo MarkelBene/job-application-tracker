@@ -1,4 +1,4 @@
-# Job Email Organizer
+# Job Application Tracker
 
 > Stop losing track of your job applications. This tool reads your application emails and keeps a tracker spreadsheet up to date for you.
 
