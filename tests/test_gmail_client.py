@@ -39,3 +39,16 @@ def test_stops_at_max_emails():
 
 def test_no_results():
     assert list_message_ids(fake_service([{}]), "q") == []
+
+
+def test_iter_emails_skips_already_saved_ids(monkeypatch):
+    from job_application_tracker import gmail_client
+
+    service = fake_service([{"messages": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}])
+    downloaded = []
+    monkeypatch.setattr(gmail_client, "get_email", lambda svc, mid: downloaded.append(mid) or mid)
+
+    result = list(gmail_client.iter_emails(service, "2026-09-01", skip_ids={"b"}))
+
+    assert result == ["a", "c"]
+    assert downloaded == ["a", "c"]  # "b" was never requested from Gmail

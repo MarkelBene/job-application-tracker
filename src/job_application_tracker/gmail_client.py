@@ -4,6 +4,7 @@ Keeping it in one module means the rest of the code never needs to know
 about Google's libraries, which also makes the rest easy to test.
 """
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,11 @@ from job_application_tracker.parsing import extract_body, internal_date_to_iso
 
 # Read-only: the tool can look at emails but can never send, delete or change them.
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+
+# Gmail allows each user a limited "quota cost" per minute. When we go too fast it answers
+# 403 rateLimitExceeded (or 429). Google's client can retry those for us, waiting longer
+# each time (exponential backoff: roughly 1s, 2s, 4s, ... up to ~2 minutes in total).
+RETRIES = 7
 
 
 @dataclass
@@ -112,7 +118,7 @@ def list_message_ids(service, query: str, max_emails: int | None = None) -> list
             service.users()
             .messages()
             .list(userId="me", q=query, maxResults=500, pageToken=page_token)
-            .execute()
+            .execute(num_retries=RETRIES)
         )
         ids.extend(ref["id"] for ref in response.get("messages", []))
         page_token = response.get("nextPageToken")
@@ -123,7 +129,12 @@ def list_message_ids(service, query: str, max_emails: int | None = None) -> list
 
 def get_email(service, message_id: str) -> Email:
     """Download one full message and convert it into an `Email`."""
-    msg = service.users().messages().get(userId="me", id=message_id, format="full").execute()
+    msg = (
+        service.users()
+        .messages()
+        .get(userId="me", id=message_id, format="full")
+        .execute(num_retries=RETRIES)
+    )
     payload = msg["payload"]
     headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
     return Email(
@@ -136,9 +147,20 @@ def get_email(service, message_id: str) -> Email:
     )
 
 
-def fetch_emails(
-    service, since: str, query: str = "", max_emails: int | None = None
-) -> list[Email]:
-    """Fetch every email received after `since` (YYYY-MM-DD), optionally narrowed by `query`."""
-    ids = list_message_ids(service, build_query(since, query), max_emails)
-    return [get_email(service, message_id) for message_id in ids]
+def iter_emails(
+    service,
+    since: str,
+    query: str = "",
+    max_emails: int | None = None,
+    skip_ids: Iterable[str] = (),
+) -> Iterator[Email]:
+    """Yield emails received after `since` (YYYY-MM-DD), one at a time.
+
+    A generator (`yield`) instead of a list means the caller can save each email the
+    moment it arrives, so a crash halfway through doesn't lose what we already have.
+    Messages whose ID is in `skip_ids` (already downloaded) are not fetched again.
+    """
+    skip = set(skip_ids)
+    for message_id in list_message_ids(service, build_query(since, query), max_emails):
+        if message_id not in skip:
+            yield get_email(service, message_id)
