@@ -12,6 +12,8 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
+from job_application_tracker.parsing import extract_body, internal_date_to_iso
+
 # Read-only: the tool can look at emails but can never send, delete or change them.
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
@@ -79,3 +81,64 @@ def list_recent(service, limit: int = 20, query: str = "") -> list[EmailSummary]
             )
         )
     return summaries
+
+
+@dataclass
+class Email:
+    """One email with everything the later steps need."""
+
+    id: str
+    thread_id: str  # Gmail groups replies into threads; useful for matching later
+    sender: str
+    subject: str
+    date: str  # ISO 8601, UTC, from Gmail's internalDate (more reliable than the Date header)
+    body: str
+
+
+def build_query(since: str, extra: str = "") -> str:
+    """Turn a YYYY-MM-DD date plus an optional Gmail search into one Gmail query string."""
+    return f"after:{since.replace('-', '/')} {extra}".strip()
+
+
+def list_message_ids(service, query: str, max_emails: int | None = None) -> list[str]:
+    """Return the IDs of every message matching `query`, following Gmail's pages.
+
+    Gmail returns at most 500 IDs per request plus a `nextPageToken` when there are more.
+    """
+    ids: list[str] = []
+    page_token = None
+    while True:
+        response = (
+            service.users()
+            .messages()
+            .list(userId="me", q=query, maxResults=500, pageToken=page_token)
+            .execute()
+        )
+        ids.extend(ref["id"] for ref in response.get("messages", []))
+        page_token = response.get("nextPageToken")
+        if not page_token or (max_emails is not None and len(ids) >= max_emails):
+            break
+    return ids[:max_emails] if max_emails is not None else ids
+
+
+def get_email(service, message_id: str) -> Email:
+    """Download one full message and convert it into an `Email`."""
+    msg = service.users().messages().get(userId="me", id=message_id, format="full").execute()
+    payload = msg["payload"]
+    headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
+    return Email(
+        id=msg["id"],
+        thread_id=msg["threadId"],
+        sender=headers.get("from", ""),
+        subject=headers.get("subject", "(no subject)"),
+        date=internal_date_to_iso(msg["internalDate"]),
+        body=extract_body(payload),
+    )
+
+
+def fetch_emails(
+    service, since: str, query: str = "", max_emails: int | None = None
+) -> list[Email]:
+    """Fetch every email received after `since` (YYYY-MM-DD), optionally narrowed by `query`."""
+    ids = list_message_ids(service, build_query(since, query), max_emails)
+    return [get_email(service, message_id) for message_id in ids]
