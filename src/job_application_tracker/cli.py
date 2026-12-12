@@ -5,6 +5,8 @@ Examples:
     job-tracker peek --limit 50 --query "applying"
     job-tracker fetch --since 2026-09-01 --limit 200
     job-tracker filter --labels data/labels.jsonl
+    job-tracker extract --limit 10
+    job-tracker evaluate
 """
 
 import argparse
@@ -40,6 +42,14 @@ def build_parser() -> argparse.ArgumentParser:
     filt.add_argument("--input", type=Path, default=Path("data/emails.jsonl"))
     filt.add_argument("--out", type=Path, default=Path("data/job_emails.jsonl"))
     filt.add_argument("--labels", type=Path, help="Optional hand labels: print recall/precision.")
+
+    ext = sub.add_parser("extract", help="Use Claude to extract company, role, status per email.")
+    ext.add_argument("--input", type=Path, default=Path("data/job_emails.jsonl"))
+    ext.add_argument("--out", type=Path, default=Path("data/extractions.jsonl"))
+    ext.add_argument("--limit", type=int, default=None, help="Only process this many new emails.")
+
+    ev = sub.add_parser("evaluate", help="Score the LLM on a labelled test set of sample emails.")
+    ev.add_argument("--cases", type=Path, default=Path("tests/fixtures/eval_emails.jsonl"))
     return parser
 
 
@@ -125,6 +135,87 @@ def cmd_filter(input_path: Path, out: Path, labels_path: Path | None) -> int:
     return 0
 
 
+def cmd_extract(input_path: Path, out: Path, limit: int | None) -> int:
+    from job_application_tracker.extraction import ExtractionError, extract
+
+    backend = make_backend_from_settings()
+
+    emails = read_jsonl(input_path)
+    done = load_saved_ids(out)  # resumable, like `fetch`
+    todo = [e for e in emails if e["id"] not in done][:limit]
+    print(f"{len(done)} already extracted; extracting {len(todo)} with {backend.model}...")
+
+    failures = 0
+    with out.open("a", encoding="utf-8") as f:
+        for n, email in enumerate(todo, start=1):
+            try:
+                result = extract(
+                    backend, email["sender"], email["subject"], email["date"], email["body"]
+                )
+            except ExtractionError as error:
+                failures += 1
+                print(f"  ! skipped {email['subject'][:50]!r}: {error}")
+                continue
+            row = {"id": email["id"], **result.model_dump(mode="json")}
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+            print(f"  [{n}/{len(todo)}] {result.email_type.value:<12} "
+                  f"{result.company or '-':<20} {email['subject'][:45]}")  # fmt: skip
+
+    print(f"Done. {len(todo) - failures} saved to {out}, {failures} failed (rerun to retry).")
+    return 0
+
+
+def make_backend_from_settings():
+    from job_application_tracker.config import load_settings
+    from job_application_tracker.llm import make_backend
+
+    s = load_settings()  # also puts the API keys from .env into the environment
+    return make_backend(s.llm_provider, s.llm_model, s.llm_base_url, s.llm_api_key)
+
+
+def run_evaluation(backend, cases: list[dict]) -> int:
+    """Extract every test case, print what went wrong, then the score per field."""
+    from job_application_tracker.evaluation import FIELDS, compare, score_fields
+    from job_application_tracker.extraction import ExtractionError, extract
+
+    comparisons = []
+    for case in cases:
+        email, expected = case["email"], case["expected"]
+        try:
+            actual = extract(
+                backend, email["sender"], email["subject"], email["date"], email["body"]
+            )
+        except ExtractionError as error:
+            print(f"  x {case['name']}: no answer ({error})")
+            comparisons.append(dict.fromkeys(FIELDS, False))
+            continue
+        result = compare(expected, actual)
+        comparisons.append(result)
+        wrong = [name for name, ok in result.items() if not ok]
+        if not wrong:
+            print(f"  ok {case['name']}")
+            continue
+        got = actual.model_dump(mode="json")
+        got["has_next_step"] = actual.next_step is not None
+        details = ", ".join(f"{n}: expected {expected[n]!r}, got {got[n]!r}" for n in wrong)
+        print(f"  x {case['name']}: {details}")
+
+    scores = score_fields(comparisons)
+    print(f"\nModel: {backend.model}   Cases: {scores.cases}")
+    for name in FIELDS:
+        print(f"  {name:<14} {scores.accuracy(name):6.1%}")
+    print(f"  {'all fields':<14} {scores.overall:6.1%}  (emails with every field right)")
+    return 0
+
+
+def cmd_evaluate(cases_path: Path) -> int:
+    backend = make_backend_from_settings()
+    cases = read_jsonl(cases_path)
+    print(f"Evaluating {backend.model} on {len(cases)} test emails...")
+    return run_evaluation(backend, cases)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -135,6 +226,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_fetch(args.since, args.limit, args.query, args.out, args.fresh)
     if args.command == "filter":
         return cmd_filter(args.input, args.out, args.labels)
+    if args.command == "extract":
+        return cmd_extract(args.input, args.out, args.limit)
+    if args.command == "evaluate":
+        return cmd_evaluate(args.cases)
 
     parser.print_help()
     return 0
