@@ -100,6 +100,7 @@ class Application(BaseModel):
     status: Status = Status.APPLIED
     applied_on: date | None = None  # date of the confirmation email, if we have one
     last_update: date  # date of the most recent email about it
+    first_contact: date | None = None  # date of the first email about it (set by the database)
     next_step: str | None = None
     deadline: date | None = None
     thread_ids: list[str] = Field(default_factory=list)  # Gmail threads, for matching

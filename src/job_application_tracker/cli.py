@@ -8,6 +8,7 @@ Examples:
     job-tracker extract --limit 10
     job-tracker evaluate
     job-tracker build
+    job-tracker export
 """
 
 import argparse
@@ -58,6 +59,13 @@ def build_parser() -> argparse.ArgumentParser:
     bld.add_argument("--db", type=Path, default=Path("data/tracker.db"))
     bld.add_argument(
         "--fresh", action="store_true", help="Delete the database and rebuild from scratch."
+    )
+
+    exp = sub.add_parser("export", help="Write the tracker to a formatted .xlsx spreadsheet.")
+    exp.add_argument("--db", type=Path, default=Path("data/tracker.db"))
+    exp.add_argument("--out", type=Path, default=Path("data/applications.xlsx"))
+    exp.add_argument(
+        "--theme", default="blush", choices=["blush", "navy", "lavender"], help="Colour theme."
     )
     return parser
 
@@ -226,6 +234,7 @@ def cmd_evaluate(cases_path: Path) -> int:
 
 
 def cmd_build(emails_path: Path, extractions_path: Path, db: Path, fresh: bool) -> int:
+    from job_application_tracker.config import load_settings
     from job_application_tracker.models import EmailExtraction
     from job_application_tracker.pipeline import build
     from job_application_tracker.storage import Store
@@ -238,8 +247,11 @@ def cmd_build(emails_path: Path, extractions_path: Path, db: Path, fresh: bool) 
         email_id = row.pop("id")
         extractions[email_id] = EmailExtraction.model_validate(row)
 
+    my_email = load_settings().my_email
+    if not my_email:
+        print("Tip: set MY_EMAIL in .env so your own replies clear an application's next step.")
     with Store(db) as store:
-        report = build(store, emails, extractions)
+        report = build(store, emails, extractions, my_email)
         applications = store.applications()
 
     print(f"{report.processed} new emails processed, {report.already_done} already done.")
@@ -254,6 +266,24 @@ def cmd_build(emails_path: Path, extractions_path: Path, db: Path, fresh: bool) 
     for app in applications:
         print(f"  {app.last_update}  {app.status.value:<10}  {app.company[:22]:<22}  "
               f"{(app.role or '-')[:45]}")  # fmt: skip
+    return 0
+
+
+def cmd_export(db: Path, out: Path, theme: str) -> int:
+    from job_application_tracker.export import write_xlsx
+    from job_application_tracker.storage import Store
+
+    if not db.exists():
+        print(f"No database at {db}: run `job-tracker build` first.")
+        return 1
+    with Store(db) as store:
+        applications = store.applications()
+    try:
+        write_xlsx(applications, out, theme=theme)
+    except PermissionError:
+        print(f"Can't write {out}: is it open in Excel? Close it and try again.")
+        return 1
+    print(f"Wrote {len(applications)} applications to {out}")
     return 0
 
 
@@ -273,6 +303,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_evaluate(args.cases)
     if args.command == "build":
         return cmd_build(args.emails, args.extractions, args.db, args.fresh)
+    if args.command == "export":
+        return cmd_export(args.db, args.out, args.theme)
 
     parser.print_help()
     return 0

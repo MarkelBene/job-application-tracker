@@ -173,7 +173,8 @@ class Store:
 
     def _row_to_application(self, row: sqlite3.Row) -> Application:
         emails = self._conn.execute(
-            "SELECT id, thread_id FROM emails WHERE application_id = ? ORDER BY received_on",
+            "SELECT id, thread_id, received_on FROM emails "
+            "WHERE application_id = ? ORDER BY received_on",
             (row["id"],),
         ).fetchall()
         return Application(
@@ -184,6 +185,7 @@ class Store:
             status=Status(row["status"]),
             applied_on=_to_date(row["applied_on"]),
             last_update=_to_date(row["last_update"]),
+            first_contact=_to_date(emails[0]["received_on"]) if emails else None,
             next_step=row["next_step"],
             deadline=_to_date(row["deadline"]),
             thread_ids=list(dict.fromkeys(e["thread_id"] for e in emails)),  # unique, in order

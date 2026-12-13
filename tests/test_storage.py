@@ -39,7 +39,12 @@ def test_saved_application_comes_back_identical(store):
 
     loaded = store.get_application(app_id)
     assert loaded == app.model_copy(
-        update={"id": app_id, "thread_ids": ["t1"], "email_ids": ["m1"]}
+        update={
+            "id": app_id,
+            "thread_ids": ["t1"],
+            "email_ids": ["m1"],
+            "first_contact": date(2026, 12, 1),
+        }
     )
 
 
@@ -66,6 +71,7 @@ def test_updating_an_application_keeps_one_row_and_collects_its_emails(store):
     assert only.status is Status.INTERVIEW
     assert only.email_ids == ["m1", "m2"]
     assert only.thread_ids == ["t1", "t2"]
+    assert only.first_contact == date(2026, 12, 1)  # the earliest email, not the latest
 
 
 def test_application_for_thread(store):

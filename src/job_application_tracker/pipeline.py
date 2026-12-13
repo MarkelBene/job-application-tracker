@@ -32,11 +32,17 @@ class BuildReport:
         return self.created + self.updated + self.unlinked
 
 
-def build(store: Store, emails: list[dict], extractions: dict[str, EmailExtraction]) -> BuildReport:
+def build(
+    store: Store,
+    emails: list[dict],
+    extractions: dict[str, EmailExtraction],
+    my_email: str = "",
+) -> BuildReport:
     """Process every email not yet in `store`.
 
     `emails` are rows of data/job_emails.jsonl (Gmail facts: id, thread_id, date...).
     `extractions` maps email ID -> what the LLM read from it.
+    `my_email` is the user's address, to recognise their own replies ("" = unknown).
     """
     report = BuildReport()
     for email in sorted(emails, key=lambda e: e["date"]):  # oldest first, like real life
@@ -63,7 +69,8 @@ def build(store: Store, emails: list[dict], extractions: dict[str, EmailExtracti
         thread_app = store.get_application(thread_app_id) if thread_app_id else None
         # Loads every application each time: fine for hundreds, not for millions.
         match = find_match(extraction, thread_app, store.applications())
-        application = merge(match.application, extraction, record.received_on)
+        from_me = bool(my_email) and my_email in email["sender"].lower()
+        application = merge(match.application, extraction, record.received_on, from_me)
         store.save(record, application)
 
         if application is None:

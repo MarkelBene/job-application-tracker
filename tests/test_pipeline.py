@@ -11,8 +11,11 @@ from job_application_tracker.pipeline import build
 from job_application_tracker.storage import Store
 
 
-def gmail(id, thread, day):
-    return {"id": id, "thread_id": thread, "date": f"2026-12-{day:02d}T09:00:00+00:00"}
+def gmail(id, thread, day, sender="jobs@acme.com"):
+    return {
+        "id": id, "thread_id": thread, "sender": sender,
+        "date": f"2026-12-{day:02d}T09:00:00+00:00",
+    }  # fmt: skip
 
 
 def llm(email_type, company="Acme", role="Product Intern", next_step=None):
@@ -107,3 +110,21 @@ def test_not_job_email_in_an_application_thread_changes_nothing(store):
     build(store, [gmail("x1", "ta", 8)], {"x1": llm("not_job", company=None, role=None)})
     [acme] = store.applications()
     assert (acme.last_update.day, acme.email_ids) == (1, ["a1"])
+
+
+def test_your_reply_in_the_thread_clears_the_next_step(store):
+    request = llm("confirmation", next_step="Upload the form within 48 hours")
+    my_reply = llm("other", next_step="Upload the form within 48 hours")  # quoted text
+    inbox = [gmail("a1", "ta", 1), gmail("r1", "ta", 2, sender="Me <Me@Example.com>")]
+
+    build(store, inbox, {"a1": request, "r1": my_reply}, my_email="me@example.com")
+
+    [acme] = store.applications()
+    assert (acme.next_step, acme.email_ids) == (None, ["a1", "r1"])
+
+
+def test_without_my_email_a_reply_is_read_like_any_other_email(store):
+    request = llm("confirmation", next_step="Upload the form")
+    inbox = [gmail("a1", "ta", 1), gmail("r1", "ta", 2, sender="me@example.com")]
+    build(store, inbox, {"a1": request, "r1": llm("other", next_step="Upload the form")})
+    assert store.applications()[0].next_step == "Upload the form"

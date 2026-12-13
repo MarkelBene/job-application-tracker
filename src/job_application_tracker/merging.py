@@ -9,6 +9,13 @@ The rules:
 * `applied_on` is the date of the earliest confirmation; `last_update` the newest email.
 * `next_step` and `deadline` come from the newest email that says something
   (news or a requested action). A rejection clears them: nothing is left to do.
+* A reminder that doesn't repeat the deadline keeps the old one. A reminder is an email
+  at the same stage, with a task, arriving BEFORE the known deadline. Arriving on or
+  after it, it's more likely a new task (an online test, then a video interview), and
+  an old date attached to a new task could hide it, so the date is not carried over.
+* Your own reply in an application's thread clears the next step: replying usually
+  means you did what was asked ("I have submitted the form"). Your emails never change
+  the status or start an application, even if they quote the company's text.
 * Only emails that imply a status may START an application. An 'other' email (account
   created, GDPR notice, reminder) can update a row but never creates one, so it can't
   invent applications.
@@ -30,13 +37,28 @@ def advance(current: Status, new: Status | None) -> Status:
 
 
 def merge(
-    application: Application | None, extraction: EmailExtraction, received_on: date
+    application: Application | None,
+    extraction: EmailExtraction,
+    received_on: date,
+    from_me: bool = False,
 ) -> Application | None:
     """Apply one email to an application (None = there is no application yet).
 
+    `from_me` = the user sent this email (a reply), so it's not news from the company.
     Returns the updated application, a new one, or None when the email doesn't
     start an application. The input is never modified: a changed copy is returned.
     """
+    if from_me:
+        if application is None:
+            return None
+        return application.model_copy(
+            update={
+                "last_update": max(application.last_update, received_on),
+                "next_step": None,  # you replied: assume you acted on it
+                "deadline": None,
+            }
+        )
+
     implied = extraction.implied_status
     confirmed_on = received_on if extraction.email_type is EmailType.CONFIRMATION else None
 
@@ -64,7 +86,15 @@ def merge(
     )
     says_something = implied is not None or extraction.next_step is not None
     if received_on >= application.last_update and says_something:
-        updated = _set_next_step(updated, extraction)
+        reminder = (
+            implied is application.status
+            and extraction.next_step is not None
+            and extraction.deadline is None
+            and application.deadline is not None
+            and received_on < application.deadline
+        )
+        deadline = application.deadline if reminder else extraction.deadline
+        updated = _set_next_step(updated, extraction).model_copy(update={"deadline": deadline})
     if updated.status is Status.REJECTED:
         updated = updated.model_copy(update={"next_step": None, "deadline": None})
     return updated

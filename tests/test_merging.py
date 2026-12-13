@@ -132,3 +132,61 @@ def test_rejection_clears_next_step():
     app = existing(status=Status.INTERVIEW, next_step="Prepare", deadline=dec(20))
     rejected = merge(app, email("rejection", next_step="Apply again next year"), dec(15))
     assert (rejected.next_step, rejected.deadline) == (None, None)
+
+
+# --- Reminders and deadlines ----------------------------------------------------------
+
+
+def test_reminder_without_a_date_keeps_the_known_deadline():
+    """Invitation says 'by 23 Nov'; the reminder two days later doesn't repeat the date."""
+    invite = email("assessment", next_step="Do the online test", deadline=dec(23))  # sent 18th
+    app = merge(existing(), invite, dec(18))
+    reminded = merge(app, email("assessment", next_step="Reminder: do the online test"), dec(21))
+    assert (reminded.next_step, reminded.deadline) == ("Reminder: do the online test", dec(23))
+
+
+def test_new_task_on_or_after_the_deadline_does_not_inherit_it():
+    """Online test due 3 Dec; on 3 Dec, an invitation to a video interview (also 'assessment')."""
+    app = existing(status=Status.ASSESSMENT, next_step="Complete the online test", deadline=dec(3))
+    video = merge(app, email("assessment", next_step="Record a video interview"), dec(3))
+    assert (video.next_step, video.deadline) == ("Record a video interview", None)
+
+
+def test_email_without_a_task_clears_step_and_deadline():
+    """'Thank you for completing the test!' -> nothing left to do, no orphan deadline."""
+    app = existing(status=Status.ASSESSMENT, next_step="Complete the online test", deadline=dec(3))
+    thanks = merge(app, email("assessment"), dec(4))
+    assert (thanks.next_step, thanks.deadline) == (None, None)
+
+
+def test_reminder_with_a_new_date_replaces_the_deadline():
+    app = existing(status=Status.ASSESSMENT, next_step="Do the test", deadline=dec(23))
+    extended = merge(app, email("assessment", next_step="Do the test", deadline=dec(30)), dec(21))
+    assert extended.deadline == dec(30)
+
+
+def test_next_stage_does_not_inherit_the_old_deadline():
+    app = existing(status=Status.ASSESSMENT, next_step="Do the test", deadline=dec(23))
+    interview = merge(app, email("interview", next_step="Pick a slot"), dec(24))
+    assert (interview.next_step, interview.deadline) == ("Pick a slot", None)
+
+
+# --- Your own replies -----------------------------------------------------------------
+
+
+def test_your_reply_clears_the_next_step():
+    """'I have submitted the form' -> the form is no longer a to-do."""
+    app = existing(next_step="Upload the application form", deadline=dec(5))
+    replied = merge(app, email("other", next_step="Upload the application form"), dec(3), True)
+    assert (replied.next_step, replied.deadline, replied.last_update) == (None, None, dec(3))
+
+
+def test_your_reply_never_changes_the_status():
+    """Your reply quotes the company's email; the LLM may read the quote as news."""
+    app = existing(status=Status.INTERVIEW)
+    replied = merge(app, email("rejection"), dec(3), from_me=True)
+    assert replied.status is Status.INTERVIEW
+
+
+def test_your_email_never_starts_an_application():
+    assert merge(None, email("confirmation"), dec(3), from_me=True) is None

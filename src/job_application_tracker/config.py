@@ -16,6 +16,7 @@ class Settings:
     llm_model: str
     llm_base_url: str
     llm_api_key: str
+    my_email: str  # your own address: your replies are told apart from companies'
 
 
 def load_settings() -> Settings:
@@ -28,4 +29,5 @@ def load_settings() -> Settings:
         llm_model=os.getenv("LLM_MODEL", ""),  # empty = the provider's default (see llm.py)
         llm_base_url=os.getenv("LLM_BASE_URL", ""),
         llm_api_key=os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY", ""),
+        my_email=os.getenv("MY_EMAIL", "").strip().lower(),
     )
