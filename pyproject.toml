@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff==0.17.7"]  # ruff pinned: a new version can add rules and fail CI
 
 [project.scripts]
 job-tracker = "job_application_tracker.cli:main"
