@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument("--db", type=Path, default=Path("data/tracker.db"))
     exp.add_argument("--out", type=Path, default=Path("data/applications.xlsx"))
     exp.add_argument(
-        "--theme", default="blush", choices=["blush", "navy", "lavender"], help="Colour theme."
+        "--theme", default="lavender", choices=["lavender", "blush", "navy"], help="Colour theme."
     )
     return parser
 

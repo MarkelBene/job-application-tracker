@@ -82,7 +82,7 @@ THEMES = {
     "navy": Theme("1F2A44", "FFFFFF", "33415C", "FFFFFF", "F3F1EC", "1F2A44", "D9D6CF"),
     "lavender": Theme("5B4B8A", "FFFFFF", "7E6BB0", "FFFFFF", "F2EFF8", "4B3C78", "DAD3EA"),
 }
-DEFAULT_THEME = "blush"
+DEFAULT_THEME = "lavender"
 
 
 @dataclass(frozen=True)
