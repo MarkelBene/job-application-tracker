@@ -306,6 +306,9 @@ def _weekly_chart(sheet, data, weeks: list[tuple[date, Counter]]) -> None:
         series.graphicalProperties.solidFill = STATUS_STYLE[status].bar
         series.graphicalProperties.line.noFill = True
     chart.gapWidth = 50
+    busiest = max(sum(counts.values()) for _, counts in weeks)
+    if busiest <= 12:
+        chart.y_axis.majorUnit = 1  # whole applications, not "2.5"
     chart.legend.position = "b"
     chart.x_axis.delete, chart.y_axis.delete = False, False
     chart.legend.txPr = _text_style(9)

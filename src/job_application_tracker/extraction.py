@@ -34,7 +34,7 @@ Choose email_type:
 company: the employer, never the recruiting platform. Emails are often sent through
 Workday, Greenhouse, Ashby, Lever, Workable, HireVue or LinkedIn; the employer then appears
 in the sender name ("Acme Hiring Team"), the address (acme@myworkday.com), the subject or the
-signature. Use the company's usual short name ("Revolut", not "Revolut Ltd").
+signature. Use the company's usual short name ("Acme", not "Acme Ltd").
 
 Emails can be in any language; always write next_step in English.\
 """

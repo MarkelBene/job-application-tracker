@@ -4,7 +4,7 @@ Rules, strongest first:
 
 1. Same Gmail thread as an earlier email -> same application.
    (Unless the email clearly names a different job: some companies reuse one thread.)
-2. Same company and same job reference (e.g. 'R2873992').
+2. Same company and same job reference (e.g. 'R1234567').
 3. Same company and same role, compared loosely.
 4. Same company, and the email doesn't name a role -> the most likely open application there.
 
@@ -67,7 +67,7 @@ def role_key(role: str) -> frozenset[str]:
 def company_names(company: str) -> list[tuple[str, ...]]:
     """The names a company goes by, as word tuples, without legal suffixes.
 
-    'Auction Group A/S (Autoproff)' -> [('auction', 'group'), ('autoproff',)]
+    'Holmgard Group A/S (Brightcar)' -> [('holmgard', 'group'), ('brightcar',)]
     """
     text = _plain(company)
     text = re.sub(r"(?<=\w)[./](?=\w)", "", text)  # 'a/s' -> 'as', 's.l.' -> 'sl'
@@ -84,7 +84,7 @@ def company_names(company: str) -> list[tuple[str, ...]]:
 
 def same_company(a: str, b: str) -> bool:
     """True if one name starts with the other, word by word:
-    'Red Bull' = 'Red Bull Media House', 'Mercadona' = 'Mercadona Tech'."""
+    'Blue Fox' = 'Blue Fox Media House', 'Acme' = 'Acme Tech'."""
     for x in company_names(a):
         for y in company_names(b):
             shorter, longer = sorted((x, y), key=len)

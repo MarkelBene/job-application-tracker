@@ -105,9 +105,9 @@ def test_job_ref_beats_role():
 
 
 def test_different_job_refs_never_match_even_with_similar_roles():
-    existing = app(1, role="Product Manager Intern 2027", job_ref="132510")
+    existing = app(1, role="Product Manager Intern 2027", job_ref="550011")
     match = find_match(
-        email(role="Product Manager Intern 2027", job_ref="134996"), None, [existing]
+        email(role="Product Manager Intern 2027", job_ref="550022"), None, [existing]
     )
     assert match.application is None
 

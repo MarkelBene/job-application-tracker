@@ -52,5 +52,5 @@ def test_reason_explains_decision():
 
 
 def test_sender_domain():
-    assert sender_domain("ABB Workday <abb@myworkday.com>") == "myworkday.com"
+    assert sender_domain("Acme Workday <acme@myworkday.com>") == "myworkday.com"
     assert sender_domain("no address") == ""

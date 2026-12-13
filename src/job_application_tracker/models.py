@@ -67,7 +67,7 @@ class EmailExtraction(BaseModel):
         "recipient's job applications (newsletters, job alerts, university admissions)."
     )
     company: str | None = Field(
-        description="The hiring company, e.g. 'Amadeus'. Never the recruiting platform "
+        description="The hiring company, e.g. 'Acme'. Never the recruiting platform "
         "(Workday, Greenhouse, Ashby, LinkedIn...). Null if not_job or truly unknown."
     )
     role: str | None = Field(
@@ -75,7 +75,7 @@ class EmailExtraction(BaseModel):
         "Null if the email does not name it. Do not guess."
     )
     job_ref: str | None = Field(
-        description="Job requisition or posting ID if present, e.g. 'R2873992'. Otherwise null."
+        description="Job requisition or posting ID if present, e.g. 'R1234567'. Otherwise null."
     )
     next_step: str | None = Field(
         description="Short action the candidate must take, e.g. 'Complete HireVue video "

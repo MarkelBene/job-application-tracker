@@ -9,6 +9,8 @@ Examples:
     job-tracker evaluate
     job-tracker build
     job-tracker export
+    job-tracker run           (all of the above that need Gmail, in order)
+    job-tracker demo          (a spreadsheet from made-up data: no setup needed)
 """
 
 import argparse
@@ -45,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     filt.add_argument("--out", type=Path, default=Path("data/job_emails.jsonl"))
     filt.add_argument("--labels", type=Path, help="Optional hand labels: print recall/precision.")
 
-    ext = sub.add_parser("extract", help="Use Claude to extract company, role, status per email.")
+    ext = sub.add_parser("extract", help="Use the LLM to extract company, role, status per email.")
     ext.add_argument("--input", type=Path, default=Path("data/job_emails.jsonl"))
     ext.add_argument("--out", type=Path, default=Path("data/extractions.jsonl"))
     ext.add_argument("--limit", type=int, default=None, help="Only process this many new emails.")
@@ -67,6 +69,14 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument(
         "--theme", default="lavender", choices=["lavender", "blush", "navy"], help="Colour theme."
     )
+
+    run = sub.add_parser("run", help="Update everything: fetch, filter, extract, build, export.")
+    run.add_argument("--since", help="YYYY-MM-DD. Defaults to SINCE_DATE from .env.")
+    run.add_argument("--theme", default="lavender", choices=["lavender", "blush", "navy"])
+
+    demo = sub.add_parser("demo", help="Write a spreadsheet from made-up data (no Gmail needed).")
+    demo.add_argument("--out", type=Path, default=Path("data/demo.xlsx"))
+    demo.add_argument("--theme", default="lavender", choices=["lavender", "blush", "navy"])
     return parser
 
 
@@ -287,6 +297,36 @@ def cmd_export(db: Path, out: Path, theme: str) -> int:
     return 0
 
 
+def cmd_run(since: str | None, theme: str) -> int:
+    """The whole pipeline with the default file names. Every step skips work already done,
+    so running it again only processes new emails (and only pays the LLM for those)."""
+    data = Path("data")
+    steps = [
+        ("1/5 Fetch", lambda: cmd_fetch(since, None, "", data / "emails.jsonl", False)),
+        ("2/5 Filter", lambda: cmd_filter(data / "emails.jsonl", data / "job_emails.jsonl", None)),
+        ("3/5 Extract", lambda: cmd_extract(data / "job_emails.jsonl", data / "extractions.jsonl", None)),
+        ("4/5 Build", lambda: cmd_build(data / "job_emails.jsonl", data / "extractions.jsonl",
+                                        data / "tracker.db", False)),
+        ("5/5 Export", lambda: cmd_export(data / "tracker.db", data / "applications.xlsx", theme)),
+    ]  # fmt: skip
+    for title, step in steps:
+        print(f"\n== {title}")
+        if step() != 0:
+            print(f"Stopped at '{title}'. Fix the problem above and run again.")
+            return 1
+    return 0
+
+
+def cmd_demo(out: Path, theme: str) -> int:
+    from job_application_tracker.demo import demo_applications
+    from job_application_tracker.export import write_xlsx
+
+    applications = demo_applications()
+    write_xlsx(applications, out, theme=theme)
+    print(f"Wrote {len(applications)} made-up applications to {out}. Open it to have a look!")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -305,6 +345,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_build(args.emails, args.extractions, args.db, args.fresh)
     if args.command == "export":
         return cmd_export(args.db, args.out, args.theme)
+    if args.command == "run":
+        return cmd_run(args.since, args.theme)
+    if args.command == "demo":
+        return cmd_demo(args.out, args.theme)
 
     parser.print_help()
     return 0

@@ -23,7 +23,7 @@ EXCLUDE_SUBJECT = re.compile(
 )
 
 # 2. Applicant-tracking systems: companies send through these, so the domain alone is a signal.
-#    Matched as a suffix, so "myworkday.com" also covers "abb@myworkday.com".
+#    Matched as a suffix, so "myworkday.com" also covers "acme@myworkday.com".
 ATS_DOMAINS = (
     "workday.com", "myworkday.com", "greenhouse-mail.io", "greenhouse.io", "ashbyhq.com",
     "lever.co", "workablemail.com", "workable.com", "personio.de", "personio.com",
@@ -33,7 +33,7 @@ ATS_DOMAINS = (
     "njoyn.com", "alvalabs.io", "factorial.app", ".jobs",
 )  # fmt: skip
 
-# 3. Recruiting words in the sender ("Apple Worldwide Recruiting", careers@..., talent@...).
+# 3. Recruiting words in the sender ("Acme Worldwide Recruiting", careers@..., talent@...).
 RECRUITER_SENDER = re.compile(r"career|recruit|talent|hiring", re.IGNORECASE)
 
 # 4a. Words in the subject that mean "this is about an application", in several languages.
@@ -67,7 +67,7 @@ class FilterResult:
 
 
 def sender_domain(sender: str) -> str:
-    """'ABB Workday <abb@myworkday.com>' -> 'myworkday.com'."""
+    """'Acme Workday <acme@myworkday.com>' -> 'myworkday.com'."""
     match = re.search(r"@([\w.-]+)", sender)
     return match.group(1).lower() if match else ""
 
