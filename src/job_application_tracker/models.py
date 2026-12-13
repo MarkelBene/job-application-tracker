@@ -93,6 +93,7 @@ class EmailExtraction(BaseModel):
 class Application(BaseModel):
     """One row of the tracker spreadsheet: everything known about one application."""
 
+    id: int | None = None  # set by the database; None until the row is saved
     company: str
     role: str | None = None
     job_ref: str | None = None
