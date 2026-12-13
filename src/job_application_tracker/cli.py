@@ -7,6 +7,7 @@ Examples:
     job-tracker filter --labels data/labels.jsonl
     job-tracker extract --limit 10
     job-tracker evaluate
+    job-tracker build
 """
 
 import argparse
@@ -50,6 +51,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     ev = sub.add_parser("evaluate", help="Score the LLM on a labelled test set of sample emails.")
     ev.add_argument("--cases", type=Path, default=Path("tests/fixtures/eval_emails.jsonl"))
+
+    bld = sub.add_parser("build", help="Merge extracted emails into applications (SQLite).")
+    bld.add_argument("--emails", type=Path, default=Path("data/job_emails.jsonl"))
+    bld.add_argument("--extractions", type=Path, default=Path("data/extractions.jsonl"))
+    bld.add_argument("--db", type=Path, default=Path("data/tracker.db"))
+    bld.add_argument(
+        "--fresh", action="store_true", help="Delete the database and rebuild from scratch."
+    )
     return parser
 
 
@@ -216,6 +225,38 @@ def cmd_evaluate(cases_path: Path) -> int:
     return run_evaluation(backend, cases)
 
 
+def cmd_build(emails_path: Path, extractions_path: Path, db: Path, fresh: bool) -> int:
+    from job_application_tracker.models import EmailExtraction
+    from job_application_tracker.pipeline import build
+    from job_application_tracker.storage import Store
+
+    if fresh and db.exists():
+        db.unlink()
+    emails = read_jsonl(emails_path)
+    extractions = {}
+    for row in read_jsonl(extractions_path):
+        email_id = row.pop("id")
+        extractions[email_id] = EmailExtraction.model_validate(row)
+
+    with Store(db) as store:
+        report = build(store, emails, extractions)
+        applications = store.applications()
+
+    print(f"{report.processed} new emails processed, {report.already_done} already done.")
+    print(f"  {report.created} new applications, {report.updated} emails merged into existing "
+          f"ones, {report.unlinked} not linked to any application.")  # fmt: skip
+    if report.reasons:
+        print("  matched by: " + ", ".join(f"{k} {v}" for k, v in sorted(report.reasons.items())))
+    if report.not_extracted:
+        print(f"  {report.not_extracted} emails have no extraction yet: run `job-tracker extract`.")
+
+    print(f"\n{len(applications)} applications in {db}:")
+    for app in applications:
+        print(f"  {app.last_update}  {app.status.value:<10}  {app.company[:22]:<22}  "
+              f"{(app.role or '-')[:45]}")  # fmt: skip
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -230,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_extract(args.input, args.out, args.limit)
     if args.command == "evaluate":
         return cmd_evaluate(args.cases)
+    if args.command == "build":
+        return cmd_build(args.emails, args.extractions, args.db, args.fresh)
 
     parser.print_help()
     return 0
